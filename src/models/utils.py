@@ -30,15 +30,20 @@ def parse_model(
     if isinstance(backbone_conf['kernel_size'], list):
         backbone_conf['kernel_size'] = [backbone_conf['kernel_size']] * n_layers
 
+    if isinstance(backbone_conf['stride'], list):
+        backbone_conf['stride'] = [backbone_conf['stride']] * n_layers
+
+    if isinstance(backbone_conf['padding'], list):
+        backbone_conf['padding'] = [backbone_conf['padding']] * n_layers
 
     _validate_model_config(model_config)
 
     return (
         build_backbone_net(
             backbone_conf['type'], input_channel,
-            backbone_conf['inner_channels'],
-            backbone_conf['is_downsampled'],
+            backbone_conf['inner_channels'], backbone_conf['is_downsampled'],
             backbone_conf['kernel_size'],
+            backbone_conf['stride'], backbone_conf['padding'],
             use_1d_conv=use_1d_conv,
             activation_fn=backbone_conf['activation'],
             pooling_type=backbone_conf['pooling_type']
@@ -58,6 +63,8 @@ def build_backbone_net(
     inner_channels: Iterable[int],
     downsampling_rates: Iterable[int],
     kernel_sizes: Iterable[int],
+    strides: Iterable[int],
+    paddings: Iterable[int | str],
     *,
     use_1d_conv: bool = False,
     activation_fn: _ACT_FN = 'relu',
@@ -68,22 +75,23 @@ def build_backbone_net(
     pooling = POOLING_TYPES[pooling_type][1 if use_1d_conv else 2]
     layer_iter = zip(
         inner_channels, downsampling_rates,
-        kernel_sizes, strict=True
+        kernel_sizes, strides, paddings,
+        strict=True
     )
     for layer, configs in enumerate(layer_iter):
-        out_channels, downsample, kernel_size = configs
+        out_channels, downsample, kern_size, stride, pad = configs
 
         if backbone_type == 'cnn':
             block_name = f'conv_{layer}'
             block = conv(
-                in_channels, out_channels, kernel_size,
+                in_channels, out_channels, kern_size, stride, pad,
                 activation_fn=activation_fn
             )
         elif backbone_type == 'resnet':
             block_name = f'bottleneck_{layer}'
             block = Bottleneck(
                 in_channels, out_channels // in_channels,
-                kernel_size, stride=(2 if downsample else 1),
+                kern_size, stride=(2 if downsample else 1),
                 activation_fn=activation_fn
             )
 
@@ -144,29 +152,28 @@ def _validate_model_config(model_config: dict):
             f"Activation function must be one of {_VALID_ACT_FNS}."
         )
 
-    same_len = (
-        len(backbone['inner_channels']) ==
-        len(backbone['is_downsampled']) ==
-        len(kernel_sizes)
+    lens = (
+        len(backbone['inner_channels']),
+        len(backbone['is_downsampled']),
+        len(backbone['kernel_size']),
+        len(backbone['stride']),
+        len(backbone['padding'])
     )
-    if not same_len:
-        lens = (
-            len(backbone['inner_channels']),
-            len(backbone['is_downsampled']),
-            len(backbone['kernel_size'])
-        )
+    if not all(i == lens[0] for i in lens):
         raise ValueError(
-            "inner_channels, is_downsampled and kernel_size "
+            "inner_channels, is_downsampled, kernel_size, stride and padding"
             f"must have the same length! Found lengths: {lens}"
         )
-        lens = (len(backbone['inner_channels']), len(backbone['is_downsampled']))
-        if kernel_size_is_list:
-            lens += (len(kernel_sizes),)
-        raise ValueError(f"{subject} must have the same length! Found lengths: {lens}")
 
-    for chan, kernel_size in zip(backbone['inner_channels'], kernel_sizes):
+    layer_iter = zip(
+        backbone['inner_channels'], backbone['kernel_size'],
+        backbone['stride'], backbone['padding']
+    )
+    for chan, kern_size, stride, pad in layer_iter:
         _validate_positive_int(chan, 'inner channel dimension')
-        _validate_positive_int(kernel_size, 'kernel size')
+        _validate_positive_int(kern_size, 'kernel size')
+        _validate_positive_int(stride, 'stride')
+        _validate_positive_int(pad, 'padding')
 
     head = model_config['head']
     if head['activation'] not in _VALID_ACT_FNS:

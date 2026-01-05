@@ -3,6 +3,8 @@ backbone:
   inner_channels: [64, 64, 64, 128, 128, 128, 256, 256, 256]
   is_downsampled: [0, 0, 1, 0, 0, 1, 0, 0, 1]
   kernel_size: 3
+  stride: 1
+  padding: same
   activation: relu
   pooling_type: max
 
@@ -27,6 +29,10 @@ head:
 #   kernel_size: The kernel size to use for convolutions. If a positive integer is given,
 #     this will be used as the kernel size for all layers. If a list of integers is given,
 #     each layer will use the corresponding kernel size.
+#   stride: The stride to use for convolutions. Like kernel_size, this can either be a positive
+#     integer or a list of positive integers.
+#   padding: Like stride and kernel_size, specify as either a postiive integer or a list of
+#     positive integers.
 #   activation: The activation function to use for all layers, choose between relu,
 #     elu, sigmoid and tanh.
 #   pooling_type: The type of pooling to use. This is only used for 'cnn' backbones. Choose between
