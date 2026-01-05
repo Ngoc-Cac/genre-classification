@@ -24,22 +24,23 @@ def parse_model(
     with open(config_file, encoding='utf-8') as config_file:
         model_config = yaml.safe_load(config_file)
 
-    _validate_model_config(model_config)
+    backbone_conf, head_conf = model_config['backbone'], model_config['head']
 
-    backbone_conf, head_conf = model_config.values()
-    kernel_sizes = backbone_conf['kernel_size']
-    kernel_sizes = (
-        kernel_sizes if isinstance(kernel_sizes, list) else
-        [kernel_sizes] * len(backbone_conf['inner_channels'])
-    )
+    n_layers = len(backbone_conf['inner_channels'])
+    if isinstance(backbone_conf['kernel_size'], list):
+        backbone_conf['kernel_size'] = [backbone_conf['kernel_size']] * n_layers
+
+
+    _validate_model_config(model_config)
 
     return (
         build_backbone_net(
             backbone_conf['type'], input_channel,
             backbone_conf['inner_channels'],
             backbone_conf['is_downsampled'],
-            kernel_sizes, backbone_conf['activation'],
+            backbone_conf['kernel_size'],
             use_1d_conv=use_1d_conv,
+            activation_fn=backbone_conf['activation'],
             pooling_type=backbone_conf['pooling_type']
         ),
         MLP(
@@ -57,9 +58,9 @@ def build_backbone_net(
     inner_channels: Iterable[int],
     downsampling_rates: Iterable[int],
     kernel_sizes: Iterable[int],
-    activation_fn: _ACT_FN,
     *,
     use_1d_conv: bool = False,
+    activation_fn: _ACT_FN = 'relu',
     pooling_type: Literal['max', 'average'] = 'average',
 ) -> nn.Module:
     backbone = nn.Sequential()
@@ -143,20 +144,20 @@ def _validate_model_config(model_config: dict):
             f"Activation function must be one of {_VALID_ACT_FNS}."
         )
 
-    kernel_sizes = backbone['kernel_size']
-    kernel_size_is_list = isinstance(kernel_sizes, list)
-    if not kernel_size_is_list:
-        kernel_sizes = [kernel_sizes] * len(backbone['inner_channels'])
-
     same_len = (
         len(backbone['inner_channels']) ==
         len(backbone['is_downsampled']) ==
         len(kernel_sizes)
     )
     if not same_len:
-        subject = (
-            "inner_channels" + ("," if kernel_size_is_list else " and") +
-            " is_downsampled" + (" and kernel_size" if kernel_size_is_list else "")
+        lens = (
+            len(backbone['inner_channels']),
+            len(backbone['is_downsampled']),
+            len(backbone['kernel_size'])
+        )
+        raise ValueError(
+            "inner_channels, is_downsampled and kernel_size "
+            f"must have the same length! Found lengths: {lens}"
         )
         lens = (len(backbone['inner_channels']), len(backbone['is_downsampled']))
         if kernel_size_is_list:
@@ -174,11 +175,8 @@ def _validate_model_config(model_config: dict):
             f"Activation function must be one of {_VALID_ACT_FNS}."
         )
 
-    same_len = len(head['hidden_dims']) == len(head['dropout_probs'])
-    if not same_len:
-        lens = [len(head['hidden_dims']), len(head['dropout_probs'])]
-        if kernel_size_is_list:
-            lens.append(len(kernel_sizes))
+    if not len(head['hidden_dims']) == len(head['dropout_probs']):
+        lens = (len(head['hidden_dims']), len(head['dropout_probs']))
         raise ValueError(
             "hidden_dims and dropout_probs must have "
             f"the same length! Found lengths: {lens}"
