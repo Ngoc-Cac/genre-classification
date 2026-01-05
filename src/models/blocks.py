@@ -7,6 +7,7 @@ from .structs import ACT_FN
 from typing import Iterable
 
 __all__ = (
+    'Conv1D',
     'Conv2D',
     'Basic',
     'Bottleneck'
@@ -60,13 +61,15 @@ class Conv1D(nn.Module):
         in_channels: int,
         out_channels: int,
         kernel_size: int = 3,
+        stride: int = 1,
+        padding: int | str = 'same',
         *,
         activation_fn: str | nn.Module = 'relu',
         batch_norm: bool = True,
     ):
         super().__init__()
 
-        self.conv = nn.Conv1d(in_channels, out_channels, kernel_size, padding='same')
+        self.conv = nn.Conv1d(in_channels, out_channels, kernel_size, stride, padding)
         self.bn = nn.BatchNorm1d(out_channels) if batch_norm else nn.Identity()
         self.act_fn = (
             ACT_FN.get(activation_fn, nn.ReLU)()
@@ -94,13 +97,15 @@ class Conv2D(nn.Module):
         in_channels: int,
         out_channels: int,
         kernel_size: int = 3,
+        stride: int = 1,
+        padding: int | str = 'same',
         *,
         activation_fn: str | nn.Module = 'relu',
         batch_norm: bool = True,
     ):
         super().__init__()
 
-        self.conv = nn.Conv2d(in_channels, out_channels, kernel_size, padding='same')
+        self.conv = nn.Conv2d(in_channels, out_channels, kernel_size, stride, padding)
         self.bn = nn.BatchNorm2d(out_channels) if batch_norm else nn.Identity()
         self.act_fn = (
             ACT_FN.get(activation_fn, nn.ReLU)()
