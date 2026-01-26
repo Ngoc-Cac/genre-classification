@@ -27,13 +27,19 @@ def parse_model(
     backbone_conf, head_conf = model_config['backbone'], model_config['head']
 
     n_layers = len(backbone_conf['inner_channels'])
-    if isinstance(backbone_conf['kernel_size'], list):
+    if not isinstance(backbone_conf['kernel_size'], list):
+        backbone_conf['kernel_size'] = [backbone_conf['kernel_size']] * n_layers
+    elif not use_1d_conv and len(backbone_conf['kernel_size']) == 2:
         backbone_conf['kernel_size'] = [backbone_conf['kernel_size']] * n_layers
 
-    if isinstance(backbone_conf['stride'], list):
+    if not isinstance(backbone_conf['stride'], list):
+        backbone_conf['stride'] = [backbone_conf['stride']] * n_layers
+    elif not use_1d_conv and len(backbone_conf['stride']) == 2:
         backbone_conf['stride'] = [backbone_conf['stride']] * n_layers
 
-    if isinstance(backbone_conf['padding'], list):
+    if not isinstance(backbone_conf['padding'], list):
+        backbone_conf['padding'] = [backbone_conf['padding']] * n_layers
+    elif not use_1d_conv and len(backbone_conf['padding']) == 2:
         backbone_conf['padding'] = [backbone_conf['padding']] * n_layers
 
     _validate_model_config(model_config)
@@ -164,16 +170,6 @@ def _validate_model_config(model_config: dict):
             "inner_channels, is_downsampled, kernel_size, stride and padding"
             f"must have the same length! Found lengths: {lens}"
         )
-
-    layer_iter = zip(
-        backbone['inner_channels'], backbone['kernel_size'],
-        backbone['stride'], backbone['padding']
-    )
-    for chan, kern_size, stride, pad in layer_iter:
-        _validate_positive_int(chan, 'inner channel dimension')
-        _validate_positive_int(kern_size, 'kernel size')
-        _validate_positive_int(stride, 'stride')
-        _validate_positive_int(pad, 'padding')
 
     head = model_config['head']
     if head['activation'] not in _VALID_ACT_FNS:

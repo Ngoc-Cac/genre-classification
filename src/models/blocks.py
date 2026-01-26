@@ -96,7 +96,7 @@ class Conv2D(nn.Module):
     def __init__(self,
         in_channels: int,
         out_channels: int,
-        kernel_size: int = 3,
+        kernel_size: int | tuple[int, int] = 3,
         stride: int = 1,
         padding: int | str = 'same',
         *,
