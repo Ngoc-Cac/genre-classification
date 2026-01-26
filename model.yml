@@ -1,7 +1,8 @@
+# See docs/model.md for descriptions.
 backbone:
   type: cnn
-  inner_channels: [64, 64, 64, 128, 128, 128, 256, 256, 256]
-  is_downsampled: [0, 0, 1, 0, 0, 1, 0, 0, 1]
+  inner_channels: []
+  is_downsampled: []
   kernel_size: 3
   stride: 1
   padding: same
@@ -12,40 +13,3 @@ head:
   hidden_dims: []
   dropout_probs: []
   activation: relu
-
-### Description of parameters ###
-#################################
-# backbone: This network extracts features from input spectrograms.
-#   type: The network type used for feature extraction, choose between cnn and resnet
-#   inner_channels: The desired channel dimension after each layer in the backbone.
-#     For example, [8, 16, 32] specifies that the feature map produced by the first
-#     layer of the backbone is 8, second layer is 16, etc. 
-#   is_downsampled: Whether or not the input signl is downsampled at this layer in the backbone.
-#     All downsampling will reduce the input feature map size by 2. For 'cnn', downsampling is performed
-#     using pooling. For 'resnet', downsampling is performed by a convolution with stride of 2.
-#     For example, [1, 0, 0] specifies that the feature map produced by the first
-#     layer of the backbone will be downsampled by 2. For the layers afterward, the spatial dimension
-#     of the output feature map stays constant.
-#   kernel_size: The kernel size to use for convolutions. If a positive integer is given,
-#     this will be used as the kernel size for all layers. If a list of integers is given,
-#     each layer will use the corresponding kernel size.
-#   stride: The stride to use for convolutions. Like kernel_size, this can either be a positive
-#     integer or a list of positive integers.
-#   padding: Like stride and kernel_size, specify as either a postiive integer or a list of
-#     positive integers.
-#   activation: The activation function to use for all layers, choose between relu,
-#     elu, sigmoid and tanh.
-#   pooling_type: The type of pooling to use. This is only used for 'cnn' backbones. Choose between
-#   max and average.
-# head: This network takes in the extracted feature maps and perform classification.
-#   hidden_dims: The desired dimension of corresponding hidden layers in the clasification
-#     multi-layer perceptron. For example, [8, 16, 32, 32, 32] specifies that the network
-#     has three hidden layers, with 8 hidden units in the first layer, 16 units in the
-#     second, etc.
-#   dropout_probs: The desired dropout probability at each corresponding hidden layers
-#     in the clasification multi-layer perceptron. For example, [0, .2, .2, .2, .2]
-#     specifies that the first hidden layer will have dropout rate of 0% (no dropout),
-#     the second layer has a dropout rate of 20%, etc.
-#   activation: The activation function to use for all layers, choose between relu,
-#     elu, sigmoid and tanh.
-#################################
