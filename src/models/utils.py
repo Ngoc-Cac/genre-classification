@@ -24,22 +24,34 @@ def parse_model(
     with open(config_file, encoding='utf-8') as config_file:
         model_config = yaml.safe_load(config_file)
 
-    _validate_model_config(model_config)
+    backbone_conf, head_conf = model_config['backbone'], model_config['head']
 
-    backbone_conf, head_conf = model_config.values()
-    kernel_sizes = backbone_conf['kernel_size']
-    kernel_sizes = (
-        kernel_sizes if isinstance(kernel_sizes, list) else
-        [kernel_sizes] * len(backbone_conf['inner_channels'])
-    )
+    n_layers = len(backbone_conf['inner_channels'])
+    if not isinstance(backbone_conf['kernel_size'], list):
+        backbone_conf['kernel_size'] = [backbone_conf['kernel_size']] * n_layers
+    elif not use_1d_conv and len(backbone_conf['kernel_size']) == 2:
+        backbone_conf['kernel_size'] = [backbone_conf['kernel_size']] * n_layers
+
+    if not isinstance(backbone_conf['stride'], list):
+        backbone_conf['stride'] = [backbone_conf['stride']] * n_layers
+    elif not use_1d_conv and len(backbone_conf['stride']) == 2:
+        backbone_conf['stride'] = [backbone_conf['stride']] * n_layers
+
+    if not isinstance(backbone_conf['padding'], list):
+        backbone_conf['padding'] = [backbone_conf['padding']] * n_layers
+    elif not use_1d_conv and len(backbone_conf['padding']) == 2:
+        backbone_conf['padding'] = [backbone_conf['padding']] * n_layers
+
+    _validate_model_config(model_config)
 
     return (
         build_backbone_net(
             backbone_conf['type'], input_channel,
-            backbone_conf['inner_channels'],
-            backbone_conf['is_downsampled'],
-            kernel_sizes, backbone_conf['activation'],
+            backbone_conf['inner_channels'], backbone_conf['is_downsampled'],
+            backbone_conf['kernel_size'],
+            backbone_conf['stride'], backbone_conf['padding'],
             use_1d_conv=use_1d_conv,
+            activation_fn=backbone_conf['activation'],
             pooling_type=backbone_conf['pooling_type']
         ),
         MLP(
@@ -57,9 +69,11 @@ def build_backbone_net(
     inner_channels: Iterable[int],
     downsampling_rates: Iterable[int],
     kernel_sizes: Iterable[int],
-    activation_fn: _ACT_FN,
+    strides: Iterable[int],
+    paddings: Iterable[int | str],
     *,
     use_1d_conv: bool = False,
+    activation_fn: _ACT_FN = 'relu',
     pooling_type: Literal['max', 'average'] = 'average',
 ) -> nn.Module:
     backbone = nn.Sequential()
@@ -67,22 +81,23 @@ def build_backbone_net(
     pooling = POOLING_TYPES[pooling_type][1 if use_1d_conv else 2]
     layer_iter = zip(
         inner_channels, downsampling_rates,
-        kernel_sizes, strict=True
+        kernel_sizes, strides, paddings,
+        strict=True
     )
     for layer, configs in enumerate(layer_iter):
-        out_channels, downsample, kernel_size = configs
+        out_channels, downsample, kern_size, stride, pad = configs
 
         if backbone_type == 'cnn':
             block_name = f'conv_{layer}'
             block = conv(
-                in_channels, out_channels, kernel_size,
+                in_channels, out_channels, kern_size, stride, pad,
                 activation_fn=activation_fn
             )
         elif backbone_type == 'resnet':
             block_name = f'bottleneck_{layer}'
             block = Bottleneck(
                 in_channels, out_channels // in_channels,
-                kernel_size, stride=(2 if downsample else 1),
+                kern_size, stride=(2 if downsample else 1),
                 activation_fn=activation_fn
             )
 
@@ -143,29 +158,18 @@ def _validate_model_config(model_config: dict):
             f"Activation function must be one of {_VALID_ACT_FNS}."
         )
 
-    kernel_sizes = backbone['kernel_size']
-    kernel_size_is_list = isinstance(kernel_sizes, list)
-    if not kernel_size_is_list:
-        kernel_sizes = [kernel_sizes] * len(backbone['inner_channels'])
-
-    same_len = (
-        len(backbone['inner_channels']) ==
-        len(backbone['is_downsampled']) ==
-        len(kernel_sizes)
+    lens = (
+        len(backbone['inner_channels']),
+        len(backbone['is_downsampled']),
+        len(backbone['kernel_size']),
+        len(backbone['stride']),
+        len(backbone['padding'])
     )
-    if not same_len:
-        subject = (
-            "inner_channels" + ("," if kernel_size_is_list else " and") +
-            " is_downsampled" + (" and kernel_size" if kernel_size_is_list else "")
+    if not all(i == lens[0] for i in lens):
+        raise ValueError(
+            "inner_channels, is_downsampled, kernel_size, stride and padding"
+            f"must have the same length! Found lengths: {lens}"
         )
-        lens = (len(backbone['inner_channels']), len(backbone['is_downsampled']))
-        if kernel_size_is_list:
-            lens += (len(kernel_sizes),)
-        raise ValueError(f"{subject} must have the same length! Found lengths: {lens}")
-
-    for chan, kernel_size in zip(backbone['inner_channels'], kernel_sizes):
-        _validate_positive_int(chan, 'inner channel dimension')
-        _validate_positive_int(kernel_size, 'kernel size')
 
     head = model_config['head']
     if head['activation'] not in _VALID_ACT_FNS:
@@ -174,11 +178,8 @@ def _validate_model_config(model_config: dict):
             f"Activation function must be one of {_VALID_ACT_FNS}."
         )
 
-    same_len = len(head['hidden_dims']) == len(head['dropout_probs'])
-    if not same_len:
-        lens = [len(head['hidden_dims']), len(head['dropout_probs'])]
-        if kernel_size_is_list:
-            lens.append(len(kernel_sizes))
+    if not len(head['hidden_dims']) == len(head['dropout_probs']):
+        lens = (len(head['hidden_dims']), len(head['dropout_probs']))
         raise ValueError(
             "hidden_dims and dropout_probs must have "
             f"the same length! Found lengths: {lens}"
